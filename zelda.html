@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Skillcraft World</title>
+  <style>
+    * {
+      padding: 0;
+      margin: 0;
+      box-sizing: border-box;
+    }
+
+    canvas {
+      background: #eee;
+      display: block;
+      margin: 0 auto;
+      width: 100vw;
+      height: auto;
+    }
+
+    @media(orientation: landscape) {
+      canvas {
+        width: auto;
+        height: 100vh;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="screen" width="256" height="240"></canvas>
+  <script type="text/javascript">
+    let canvas = document.getElementById("screen")
+    let ctx = canvas.getContext("2d")
+    document.addEventListener("keydown", e => keyControls("down", e), false)
+    document.addEventListener("keyup", e => keyControls("up", e), false)
+    canvas.addEventListener("touchstart", e => touchControls("start", e))
+    canvas.addEventListener("touchmove", e => touchControls("move", e))
+    canvas.addEventListener("touchend", e => touchControls("end", e))
+    let fps = 59;
+    let worldTiles = new Image()
+    worldTiles.src = "assets/tiles-overworld.png"
+    let link = new Image()
+    link.src = "assets/link.png"
+    let animationCounter = 0
+    let currentAnimation = 0
+    let animationSpeed = 6
+    let linkPos = [116, 135]
+
+    let map7_7 = [
+      [22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22],
+      [22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22],
+      [22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22],
+      [22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22],
+      [61, 61, 61, 61, 61, 61, 61, 2, 2, 61, 61, 61, 61, 61, 61, 61],
+      [61, 61, 61, 61, 28, 61, 62, 2, 2, 61, 61, 61, 61, 61, 61, 61],
+      [61, 61, 61, 62, 2, 2, 2, 2, 2, 61, 61, 61, 61, 61, 61, 61],
+      [61, 61, 62, 2, 2, 2, 2, 2, 2, 61, 61, 61, 61, 61, 61, 61],
+      [61, 62, 2, 2, 2, 2, 2, 2, 2, 60, 61, 61, 61, 61, 61, 61],
+      [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
+      [43, 44, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 43, 43],
+      [61, 61, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 61, 61],
+      [61, 61, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 61, 61],
+      [61, 61, 43, 43, 43, 43, 43, 43, 43, 43, 43, 43, 43, 43, 61, 61],
+      [61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61]]
+
+    let mobileControlsEnabled = false
+    let mobileControlsUi = {
+      type: "group",
+      padding: {
+        left: 0.01,
+        right: 0.01,
+        top: 0.01,
+        bottom: 0.01,
+      },
+      children: [
+        {
+          type: "joystick",
+          color: "darkgray",
+          align: {
+            left: true,
+            bottom: true,
+          },
+          padding: {
+            bottom: 0.09
+          },
+          relradius: 0.3,
+          children: [
+            {
+              type: "joyhandle",
+              align: {
+                left: true,
+                right: true,
+                bottom: true,
+                top: true,
+              },
+              relradius: 0.3,
+              offset: {
+                x: 0.0,
+                y: 0.0,
+              }
+            }
+          ]
+        },
+        {
+          type: "group",
+          align: {
+            right: true,
+            bottom: true,
+          },
+          relwidth: 0.3,
+          relheight: 0.3,
+          children: [
+            {
+              type: "button",
+              label: "b",
+              color: "red",
+              align: {
+                bottom: true,
+                left: true,
+                right: true,
+              },
+              relradius: 0.4,
+            },
+            {
+              type: "button",
+              label: "a",
+              color: "blue",
+              align: {
+                right: true,
+                top: true,
+                bottom: true,
+              },
+              relradius: 0.4,
+            },
+            {
+              type: "button",
+              label: "y",
+              color: "yellow",
+              align: {
+                left: true,
+                top: true,
+                bottom: true,
+              },
+              relradius: 0.4,
+            },
+            {
+              type: "button",
+              label: "x",
+              color: "green",
+              align: {
+                top: true,
+                left: true,
+                right: true,
+              },
+              relradius: 0.4,
+            },
+          ]
+        }
+      ]
+    }
+
+    // "Addresses" on "wram"
+    let actionData = {
+      xDir: 0,
+      yDir: 0,
+      moving: false,
+      actionA: false,
+      actionB: false,
+    }
+
+    let inputData = {
+      joystick: [0, 0],
+      a: false,
+      b: false,
+      x: false,
+      y: false,
+    }
+
+    let physToVirtKey = {
+      z: "a",
+      x: "b",
+      c: "x",
+      v: "y",
+    }
+
+    // Function pointers, null for now
+    let actionA = () => { }
+    let actionB = () => { }
+
+    let dir = "up"
+
+    function drawControls(ctrl, parent = {x: 0, y: 0, w: canvas.width, h: canvas.height}) {
+      let {x, y, w, h} = parent
+
+      w *= ctrl.relwidth || 1
+      h *= ctrl.relheight || 1
+      let r = Math.min(w, h) / 2
+      if (ctrl.relradius) {
+        r *= ctrl.relradius
+        w = h = r * 2
+      }
+
+      if (ctrl.align) {
+        if (ctrl.align.left) x = parent.x
+        if (ctrl.align.right) x = parent.x + parent.w - w
+        if (ctrl.align.top) y = parent.y
+        if (ctrl.align.bottom) y = parent.y + parent.h - h
+        if (ctrl.align.left && ctrl.align.right) x = parent.x + (parent.w - w) / 2
+        if (ctrl.align.top && ctrl.align.bottom) y = parent.y + (parent.h - h) / 2
+      }
+
+      if (ctrl.padding) {
+        if (ctrl.padding.left) x += w * ctrl.padding.left
+        if (ctrl.padding.right) w -= w * ctrl.padding.right
+        if (ctrl.padding.top) y += h * ctrl.padding.top
+        if (ctrl.padding.bottom) h -= h * ctrl.padding.bottom
+      }
+
+      let cx = x + w / 2
+      let cy = y + h / 2
+
+      if (ctrl.offset) {
+        cx += ctrl.offset.x || 0
+        cy += ctrl.offset.y || 0
+      }
+
+      if (ctrl.type !== "group") {
+        ctx.beginPath()
+        ctx.fillStyle = ctrl.color || "lightgray"
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        ctx.fill()
+        if (ctrl.label) {
+          ctx.fillStyle = "white"
+          ctx.font = `${r * 0.8}px monospace`
+          ctx.textAlign = "center"
+          ctx.fillText(ctrl.label.toUpperCase(), cx, cy + r * 0.25)
+        }
+      }
+
+      ctrl._bounds = {cx, cy, r}
+
+      if (ctrl.children) {
+        ctrl.children.forEach(c => drawControls(c, {x, y, w, h}))
+      }
+    }
+
+    function toggleControls() {
+      mobileControlsEnabled = !mobileControlsEnabled
+    }
+
+    let activeTouches = {}
+
+    function touchControls(evtp, ev) {
+      // implement
+      ev.preventDefault()
+      mobileControlsEnabled = true
+
+      let bx = canvas.getBoundingClientRect()
+
+      if (evtp === "start" || evtp === "move") {
+        for (let touch of ev.touches) {
+          let tx = (touch.clientX - bx.left) * canvas.width / canvas.clientWidth
+          let ty = (touch.clientY - bx.top) * canvas.height / canvas.clientHeight
+
+          let foundControl = null
+
+          traverseUi(mobileControlsUi, ctrl => {
+            if (!ctrl._bounds) return
+
+            let {cx, cy, r} = ctrl._bounds
+            let dx = tx - cx
+            let dy = ty - cy
+
+            if (dx * dx + dy * dy <= r * r) {
+              foundControl = ctrl
+              if (ctrl.type === "joystick") {
+                let vx = dx / r
+                let vy = dy / r
+                let len = Math.sqrt(vx * vx + vy * vy)
+                if (len > 1) {
+                  vx /= len
+                  vy /= len
+                  dx = vx * r
+                  dy = vy * r
+                }
+
+                inputData.joystick = [vx, vy]
+
+                if (ctrl.children[0]) {
+                  ctrl.children[0].offset = {
+                    x: dx,
+                    y: dy,
+                  }
+                }
+              }
+            }
+          })
+          if (foundControl) {
+            activeTouches[touch.identifier] = {
+              control: foundControl,
+              type: foundControl.type
+            }
+
+            if (foundControl.type === "button") {
+              inputData[foundControl.label.toLowerCase()] = true
+            }
+          } else {
+            if (activeTouches[touch.identifier] && activeTouches[touch.identifier].type === "button") {
+              inputData[activeTouches[touch.identifier].control.label.toLowerCase()] = false
+            }
+            delete activeTouches[touch.identifier]
+          }
+        }
+      }
+      if (evtp === "end") {
+        for (let touch of ev.changedTouches) {
+          if (activeTouches[touch.identifier]) {
+            if (activeTouches[touch.identifier].type === "button") {
+              inputData[activeTouches[touch.identifier].control.label.toLowerCase()] = false
+            } else if (activeTouches[touch.identifier].type === "joystick") {
+              inputData.joystick = [0, 0]
+            }
+            delete activeTouches[touch.identifier]
+          }
+        }
+        if (ev.touches.length === 0) {
+          inputData = {joystick: [0, 0], a: false, b: false, x: false, y: false}
+        }
+      }
+      console.log(inputData)
+    }
+
+    function keyControls(evtp, ev) {
+      // implement
+      ev.preventDefault()
+      mobileControlsEnabled = false
+
+      if (evtp == "down") {
+        if (["z", "x", "c", "v"].includes(ev.key.toLowerCase())) {
+          inputData[physToVirtKey[ev.key.toLowerCase()]] = true
+        }
+        if (["h", "j", "k", "l"].includes(ev.key.toLowerCase())) {
+          switch (ev.key.toLowerCase()) {
+            case "h":
+              inputData.joystick[0] = -1
+              break
+            case "l":
+              inputData.joystick[0] = 1
+              break
+            case "k":
+              inputData.joystick[1] = -1
+              break
+            case "j":
+              inputData.joystick[1] = 1
+          }
+
+          let [x, y] = inputData.joystick
+
+          let len = Math.sqrt(x * x + y * y)
+          if (len > 0) {
+            inputData.joystick[0] /= len
+            inputData.joystick[1] /= len
+          }
+        }
+      } else {
+        if (["z", "x", "c", "v"].includes(ev.key.toLowerCase())) {
+          inputData[physToVirtKey[ev.key.toLowerCase()]] = false
+        }
+
+        if (["h", "j", "k", "l"].includes(ev.key.toLowerCase())) {
+          switch (ev.key.toLowerCase()) {
+            case "h":
+              inputData.joystick[0] = 0
+              break
+            case "l":
+              inputData.joystick[0] = 0
+              break
+            case "k":
+              inputData.joystick[1] = 0
+              break
+            case "j":
+              inputData.joystick[1] = 0
+          }
+
+          let [x, y] = inputData.joystick
+
+          let len = Math.sqrt(x * x + y * y)
+          if (len > 0) {
+            inputData.joystick[0] /= len
+            inputData.joystick[1] /= len
+          }
+        }
+      }
+    }
+
+    function getJoyVec() {
+      return inputData.joystick
+    }
+
+    function isBtnDown(btn) {
+      return inputData[btn]
+    }
+
+    function traverseUi(ctrl, fn) {
+      fn(ctrl)
+      if (ctrl.children) ctrl.children.forEach(c => traverseUi(c, fn))
+    }
+
+    function drawLink() {
+      let speed = 2
+      animationCounter++
+      let anms = {
+        left: [
+          [30, 0],
+          [30, 30]
+        ],
+        right: [
+          [91, 30],
+          [91, 0]
+        ],
+        up: [
+          [62, 0],
+          [62, 30]
+        ],
+        down: [
+          [0, 0],
+          [0, 30]
+        ]
+      }
+      let acts = (dr, mov) => {
+        if (mov) {
+          let an = anms[dr][currentAnimation]
+          ctx.drawImage(link, an[0], an[1], 16, 16, linkPos[0], linkPos[1], 16, 16)
+          if (animationCounter >= animationSpeed) {
+            currentAnimation = (currentAnimation + 1) % an.length
+            animationCounter = 0
+          }
+        } else {
+          let an = anms[dr][0]
+          ctx.drawImage(link, an[0], an[1], 16, 16, linkPos[0], linkPos[1], 16, 16)
+        }
+      }
+
+      let future = [linkPos[0] + actionData.xDir * speed, linkPos[1] + actionData.yDir * speed]
+      if (!collision(future[0], future[1], map7_7)) {
+        linkPos = future
+      } else {
+        actionData.moving = false
+        actionData.xDir = 0
+        actionData.yDir = 0
+      }
+      acts(dir, actionData.moving)
+    }
+
+    function drawMap(level) {
+      level.forEach((row, i) => {
+        row.forEach((el, j) => {
+          ctx.drawImage(worldTiles,
+            ((el % 18) * 17) + 1, (Math.floor(el / 18) * 17) + 1,
+            16, 16, j * 16, i * 16, 16, 16)
+        })
+      })
+    }
+
+    function collision(x, y, map) {
+      for (let i in map) {
+        for (let j in map[0]) {
+          if (map[i][j] != 2) {
+            if (x <= j * 16 + 16 &&
+              x + 12 >= j * 16 &&
+              y + 10 <= i * 16 + 16 &&
+              y + 16 >= i * 16) {
+              return true
+            }
+          }
+        }
+      }
+      return false
+    }
+
+    function draw() {
+      setTimeout(() => {
+        requestAnimationFrame(draw)
+
+        traverseUi(mobileControlsUi, ctrl => {
+          if (ctrl.type === "joyhandle" && inputData.joystick[0] == 0 && inputData.joystick[1] == 0) {
+            ctrl.offset = {
+              x: 0,
+              y: 0,
+            }
+          }
+        })
+
+        let [dx, dy] = getJoyVec()
+        if (Math.abs(dx) > Math.abs(dy)) {
+          dir = dx > 0 ? "right" : "left"
+          actionData.xDir = dx > 0 ? 1 : -1
+          actionData.yDir = 0
+          actionData.moving = true
+        } else if (Math.abs(dy) > Math.abs(dx)) {
+          dir = dy > 0 ? "down" : "up"
+          actionData.xDir = 0
+          actionData.yDir = dy > 0 ? 1 : -1
+          actionData.moving = true
+        } else {
+          actionData.xDir = 0;
+          actionData.yDir = 0;
+          actionData.moving = false
+        }
+
+        ctx.fillStyle = "rgb(20,20,20)"
+        ctx.fillRect(0, 0, 256, 240)
+        drawMap(map7_7)
+        drawLink()
+        if (mobileControlsEnabled) drawControls(mobileControlsUi)
+      }, 1000 / fps)
+    }
+    draw()
+  </script>
+</body>
+
+</html>
